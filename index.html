@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en" class=""><head><script>window.livecodes = window.livecodes || {};</script><title>Untitled Project</title><meta name="title" content="Untitled Project"><meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="stylesheet" href="./style.css"><script src="https://cdn.jsdelivr.net/npm/es-module-shims@1.10.0/dist/es-module-shims.js" async=""></script><script type="importmap">{
+  "imports": {}
+}</script></head><body>
+
+
+<meta charset="UTF-8">
+<title>csTimer Clone+</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+<style>
+:root {
+  --bg: #0b0b0e;
+  --panel: #151518;
+  --panel2: #1e1e23;
+  --accent: #00ff88;
+  --text: #ffffff;
+  --muted: #aaaaaa;
+}
+
+* { box-sizing: border-box; }
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: Arial, sans-serif;
+  display: flex;
+  height: 100vh;
+}
+
+#left {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+}
+
+#time {
+  font-size: clamp(60px, 12vw, 100px);
+  font-weight: bold;
+  user-select: none;
+}
+
+#scramble {
+  margin-top: 15px;
+  text-align: center;
+  max-width: 90%;
+  color: var(--muted);
+}
+
+#right {
+  width: 360px;
+  background: var(--panel);
+  padding: 10px;
+  overflow-y: auto;
+}
+
+.stats {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.stat {
+  background: var(--panel2);
+  padding: 6px;
+  border-radius: 6px;
+  text-align: center;
+  font-size: 14px;
+}
+
+select, button {
+  background: var(--panel2);
+  color: white;
+  border: none;
+  padding: 6px;
+  border-radius: 6px;
+  margin-bottom: 6px;
+  width: 100%;
+}
+
+button:hover { opacity: 0.85; cursor: pointer; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+td {
+  padding: 6px;
+  border-bottom: 1px solid #2a2a2e;
+  text-align: right;
+}
+
+tr:hover {
+  background: #26262c;
+  cursor: pointer;
+}
+
+/* Mobile */
+@media (max-width: 800px) {
+  body { flex-direction: column; }
+  #right { width: 100%; height: 45vh; }
+}
+</style>
+
+
+
+
+<div id="left">
+  <div id="time">0.00</div>
+  <div id="scramble"></div>
+</div>
+
+<div id="right">
+  <select id="sessionSelect"></select>
+  <button onclick="newSession()">+ New Session</button>
+
+  <div class="stats">
+    <div class="stat">Best<br><span id="best">–</span></div>
+    <div class="stat">Worst<br><span id="worst">–</span></div>
+    <div class="stat">Ao5<br><span id="ao5">–</span></div>
+    <div class="stat">Ao12<br><span id="ao12">–</span></div>
+  </div>
+
+  <table>
+    <tbody id="times"></tbody>
+  </table>
+</div>
+
+<script>
+let armed = false;
+let running = false;
+let startTime = 0;
+let timerInterval;
+
+let sessions = JSON.parse(localStorage.getItem("sessions")) || { "Session 1": [] };
+let currentSession = localStorage.getItem("currentSession") || "Session 1";
+
+const timeEl = document.getElementById("time");
+const timesEl = document.getElementById("times");
+const scrambleEl = document.getElementById("scramble");
+const sessionSelect = document.getElementById("sessionSelect");
+
+function save() {
+  localStorage.setItem("sessions", JSON.stringify(sessions));
+  localStorage.setItem("currentSession", currentSession);
+}
+
+function format(ms) {
+  return (ms / 1000).toFixed(2);
+}
+
+function genScramble() {
+  const m = ["R","L","U","D","F","B"];
+  const s = ["","'","2"];
+  let out = [], last="";
+  while (out.length < 20) {
+    let x = m[Math.floor(Math.random()*6)];
+    if (x === last) continue;
+    last = x;
+    out.push(x + s[Math.floor(Math.random()*3)]);
+  }
+  scrambleEl.textContent = out.join(" ");
+}
+
+function avg(n) {
+  let t = sessions[currentSession];
+  if (t.length < n) return "–";
+  let a = t.slice(-n).sort((a,b)=>a-b).slice(1,-1);
+  return format(a.reduce((x,y)=>x+y,0)/a.length);
+}
+
+function updateStats() {
+  let t = sessions[currentSession];
+  if (!t.length) return;
+  let s = [...t].sort((a,b)=>a-b);
+  best.textContent = format(s[0]);
+  worst.textContent = format(s[s.length-1]);
+  ao5.textContent = avg(5);
+  ao12.textContent = avg(12);
+}
+
+function renderTimes() {
+  timesEl.innerHTML = "";
+  sessions[currentSession].forEach((t,i)=>{
+    let tr = document.createElement("tr");
+    tr.innerHTML = `<td>${i+1}</td><td>${format(t)}</td>`;
+    tr.onclick = () => {
+      if (confirm("Delete this solve?")) {
+        sessions[currentSession].splice(i,1);
+        save();
+        renderTimes();
+      }
+    };
+    timesEl.appendChild(tr);
+  });
+  updateStats();
+}
+
+function loadSessions() {
+  sessionSelect.innerHTML = "";
+  Object.keys(sessions).forEach(s=>{
+    let o = document.createElement("option");
+    o.value = s;
+    o.textContent = s;
+    if (s === currentSession) o.selected = true;
+    sessionSelect.appendChild(o);
+  });
+}
+
+sessionSelect.onchange = e => {
+  currentSession = e.target.value;
+  save();
+  renderTimes();
+};
+
+function newSession() {
+  let name = prompt("Session name?");
+  if (!name || sessions[name]) return;
+  sessions[name] = [];
+  currentSession = name;
+  save();
+  loadSessions();
+  renderTimes();
+}
+
+/* SPACE / TAP LOGIC */
+document.addEventListener("keydown", e=>{
+  if (e.code !== "Space" || e.repeat) return;
+  if (running) stopTimer();
+  else {
+    armed = true;
+    timeEl.style.color = "var(--accent)";
+  }
+});
+
+document.addEventListener("keyup", e=>{
+  if (e.code === "Space" && armed) startTimer();
+});
+
+timeEl.addEventListener("touchstart", e=>{
+  e.preventDefault();
+  if (running) stopTimer();
+  else {
+    armed = true;
+    timeEl.style.color = "var(--accent)";
+  }
+});
+
+timeEl.addEventListener("touchend", e=>{
+  e.preventDefault();
+  if (armed) startTimer();
+});
+
+function startTimer() {
+  armed = false;
+  running = true;
+  timeEl.style.color = "white";
+  startTime = performance.now();
+  timerInterval = setInterval(()=>{
+    timeEl.textContent = format(performance.now()-startTime);
+  },10);
+}
+
+function stopTimer() {
+  running = false;
+  clearInterval(timerInterval);
+  let t = performance.now() - startTime;
+  sessions[currentSession].push(t);
+  save();
+  renderTimes();
+  genScramble();
+  timeEl.textContent = format(t);
+}
+
+genScramble();
+loadSessions();
+renderTimes();
+</script>
+
+
+
+<script src="./script.js"></script></body></html>
